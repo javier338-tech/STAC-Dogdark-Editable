@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALBITA STUDIOS - Editor STAC</title>
+<style>
+body{background:#0b0b18;color:#eee;font-family:system-ui,sans-serif;margin:0;padding:16px}
+h1{color:#ff9f1c;font-size:22px;text-align:center}
+.card{background:#17172b;border:1px solid #33335c;border-radius:12px;padding:14px;margin:12px auto;max-width:640px}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input[type=text],select{width:100%;padding:10px;font-size:16px;border-radius:8px;border:1px solid #444;background:#0f0f22;color:#fff;box-sizing:border-box}
+.count{text-align:right;color:#9ad;font-size:13px}
+button{width:100%;padding:14px;font-size:17px;border:0;border-radius:10px;background:#ff9f1c;color:#111;font-weight:700;margin-top:14px}
+button:disabled{background:#555;color:#aaa}
+#preview{background:#000;border:2px solid #333;border-radius:8px;padding:22px 8px;text-align:center;font-family:monospace;font-weight:700;letter-spacing:2px;line-height:2}
+.ok{color:#7f7}.bad{color:#f77}
+</style></head><body>
+<h1>ALBITA STUDIOS<br>EDITOR STAC<br><span style="font-size:14px;color:#7f7">v2 corregida</span></h1>
+<div class="card">
+<label>1. Sube el ATR original (STAC Dogdark)</label>
+<input type="file" id="file" accept=".atr,.bin">
+<div id="status"></div>
+</div>
+<div class="card">
+<label>Frase 1</label><input type="text" id="f1" maxlength="22" value="Trabajando Para Usted"><div class="count" id="c1"></div>
+<label>Frase 2</label><input type="text" id="f2" maxlength="25" value="Albita Studios Creaciones"><div class="count" id="c2"></div>
+<label>Frase 3</label><input type="text" id="f3" maxlength="10" value="Chile 2026"><div class="count" id="c3"></div>
+<label>Color CARGANDO</label><select id="col1"></select>
+<label>Color nombre del juego</label><select id="col2"></select>
+</div>
+<div class="card"><div id="preview"></div>
+<button id="dl" disabled>Descargar ATR modificado</button>
+<p style="color:#9ad;font-size:13px">Todo se procesa en tu navegador. Tu ATR original no se modifica.</p>
+</div>
+<script>
+const COLORS={DA:'#b6ff5e','68':'#5e7bff','9A':'#5ec8ff','36':'#ff5e5e','4A':'#c45eff',BA:'#d8ff5e','78':'#5effe0','1A':'#bbbbbb','8A':'#ff9f5e',EA:'#ffe95e','58':'#ff5ec4'};
+const col1=document.getElementById('col1'),col2=document.getElementById('col2');
+for(const c of Object.keys(COLORS)){col1.add(new Option(c,parseInt(c,16)));col2.add(new Option(c,parseInt(c,16)));}
+col1.value=0xDA;col2.value=0x58;
+let data=null,hits=null;
+function encScreen(s){return [...s].map(ch=>{const o=ch.charCodeAt(0);return o<96?o-32:o;});}
+function encAscii(s){return [...s].map(ch=>ch.charCodeAt(0));}
+function findAll(buf,pat){const r=[];for(let i=0;i<=buf.length-pat.length;i++){let ok=true;for(let j=0;j<pat.length;j++)if(buf[i+j]!==pat[j]){ok=false;break;}if(ok)r.push(i);}return r;}
+function findPhrase(buf,s){let r=findAll(buf,encScreen(s));if(r.length)return{offsets:r,enc:encScreen,name:'códigos de pantalla'};r=findAll(buf,encAscii(s));if(r.length)return{offsets:r,enc:encAscii,name:'ATASCII'};return null;}
+function analyze(){
+ const st=document.getElementById('status');hits=null;document.getElementById('dl').disabled=true;
+ if(!data){st.innerHTML='';return;}
+ const p1=findPhrase(data,'Atari Games Chile 2012');
+ const p3raw=findPhrase(data,'Chile 2012');
+ const p3=(p3raw&&p1)?{...p3raw,offsets:p3raw.offsets.filter(o=>!p1.offsets.some(b=>o>=b&&o<b+22))}:p3raw;
+ if(p3&&!p3.offsets.length)p3=null;
+ const a=findPhrase(data,'STAC por'),b=findPhrase(data,' Dogdark Santiago');
+ const p2=(a&&b)?{a,b}:null;
+ const line=(n,p,extra='')=>p?`<div class="ok">✔ Frase ${n} encontrada ${extra}</div>`:`<div class="bad">✘ Frase ${n} NO encontrada</div>`;
+ st.innerHTML=line(1,p1,p1?'en '+p1.offsets.map(o=>'$'+o.toString(16).toUpperCase()).join(', '):'')
+  +line(2,p2,p2?'partida en '+a.offsets.map(o=>'$'+o.toString(16).toUpperCase()).join(', ')+' + '+b.offsets.map(o=>'$'+o.toString(16).toUpperCase()).join(', '):'')
+  +line(3,p3,p3?'en '+p3.offsets.map(o=>'$'+o.toString(16).toUpperCase()).join(', '):'');
+ if(p1&&p2&&p3){hits={p1,p2,p3};document.getElementById('dl').disabled=false;}
+}
+document.getElementById('file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ data=new Uint8Array(await f.arrayBuffer());analyze();
+});
+function upd(){
+ for(const [id,max] of [['f1',22],['f2',25],['f3',10]]){
+  const el=document.getElementById(id);
+  document.getElementById('c'+id[1]).textContent=el.value.length+'/'+max;
+ }
+ const c1=COLORS[col1.options[col1.selectedIndex].text],c2=COLORS[col2.options[col2.selectedIndex].text];
+ document.getElementById('preview').innerHTML=
+  `<div style="color:${c1}">CARGANDO...</div><div style="color:${c2}">ZENJI</div>`+
+  `<div>${f1.value}</div><div>Faltan XXX bloques.</div><div>${f2.value}</div><div>${f3.value}</div>`;
+}
+for(const id of ['f1','f2','f3','col1','col2'])document.getElementById(id).addEventListener('input',upd);
+upd();
+function writePhrase(out,hit,text,len){
+ const padded=text.padEnd(len,' ').slice(0,len),bytes=hit.enc(padded);
+ for(const off of hit.offsets)out.set(bytes,off);
+}
+document.getElementById('dl').addEventListener('click',()=>{
+ if(!data||!hits)return;
+ const out=new Uint8Array(data);
+ writePhrase(out,hits.p3,f3.value,10);
+ writePhrase(out,hits.p1,f1.value,22);
+ const t2=f2.value.padEnd(25,' ').slice(0,25);
+ writePhrase(out,hits.p2.a,t2.slice(0,8),8);
+ writePhrase(out,hits.p2.b,t2.slice(8),17);
+ const inv=[0xE3,0xE1,0xF2,0xE7,0xE1,0xEE,0xE4,0xEF,0xCE,0xCE,0xCE];
+ for(const base of hits.p1.offsets){
+  out[base+0xFC]=parseInt(col2.value);
+  out[base+0xFF]=parseInt(col1.value);
+  out.set(inv,base-0x3F);
+ }
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+ a.download='STAC_ALBITA_EDITOR.atr';a.click();
+});
+</script></body></html>
